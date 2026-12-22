@@ -146,7 +146,7 @@ Matnlar o'zbek tilida. O'zgartirish: *Admin → Manage → Trigger*. Cheklovlar:
 
 ### 3.9 Overview'lar (dashboard ro'yxatlari)
 Prefiks: `Helpdesk:` (faqat Agent roli ko'radi). Rasmiy API hujjatida overview sahifasi **yo'q**;
-skript Zammad UI o'zi ishlatadigan `/api/v1/overviews` resursidan foydalanadi (maydonlar Zammad'ning `db/seeds/overviews.rb` faylidan) — **jonli tekshiruv kerak**.
+skript Zammad UI o'zi ishlatadigan `/api/v1/overviews` resursidan foydalanadi (maydonlar Zammad'ning `db/seeds/overviews.rb` faylidan) — **jonli tekshirildi** (6 ta overview Zammad'da yaratildi va hisoblar `docs/testing.md` bilan mos keldi).
 
 | Overview | Shart |
 |---|---|

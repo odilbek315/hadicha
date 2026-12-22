@@ -10,7 +10,7 @@ Docker Compose yordamida Zammad helpdesk tizimini joriy etish; administrator, op
 
 ## Talablar
 
-- Docker Desktop / Engine va **Docker Compose >= 2.23.1** (`docker compose version`)
+- Docker Desktop / Engine va **Docker Compose >= 2.23.1** (rasmiy talab; `docker-compose.override.yml` dagi `!override` yangiroq versiyani talab qilishi mumkin — loyiha v5.8.1 da sinalgan) (`docker compose version`)
 - Windows 11 (Git Bash) yoki Linux; >= 8 GB RAM, >= 10 GB disk
 - Bo'sh port 8080 (o'zgartirish: `.env` da `NGINX_EXPOSE_PORT`)
 - Skriptlar uchun: `bash`, `curl`, `jq`

@@ -96,3 +96,7 @@ Outbound `smtp` opsiyalarining aniq nomlari (`start_tls`, `port` ...) rasmiy nam
 | Eski xatlar kech keladi | Zammad pochtani davriy (taxminan 1 daqiqa) tekshiradi | scheduler konteyneri ishlayaptimi: `docker compose ps` |
 
 Qo'shimcha: kanal sozlamalari Zammad bazasida saqlanadi, shuning uchun `docker compose down -v` (volume o'chirish) ularni ham o'chiradi — qayta sozlash kerak bo'ladi.
+
+## Jonli sinov natijasi (qo'shimcha)
+
+SMTP/IMAP kanali sozlanmagani uchun operator javobi `delivery_status=fail` ("No channel defined for email_address") bilan saqlandi; trigger'lar ishga tushdi, lekin xat yuborilmadi. Batafsil: `docs/testing.md`, 7-test (PARTIAL). Haqiqiy SMTP/IMAP ma'lumotlari bilan sinash alohida bajariladi.
