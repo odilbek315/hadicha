@@ -1,94 +1,64 @@
-# Welcome to Zammad
+# Helpdesk tizimi (Zammad + Docker Compose)
 
-Are you juggling countless customer inquiries across multiple channels?
-Struggling to keep your support team on the same page?
-Or spending more time managing your helpdesk than delivering exceptional support to your customers?
+> Bu papka — rasmiy [zammad-docker-compose](https://github.com/zammad/zammad-docker-compose) asosida kurs loyihasi uchun tayyorlangan helpdesk (qo'llab-quvvatlash) tizimi: ishga tushirish, zaxira/tiklash skriptlari va o'zbekcha hujjatlar. Zammad'ning asl README'si uchun qarang: [upstream](https://github.com/zammad/zammad-docker-compose).
 
-Zammad is your Swiss Army knife - a web-based, open-source helpdesk and customer support platform
-packed with features to streamline customer communication across channels like email, chat, telephone and social media.
+## Loyiha maqsadi
 
-## The Software
+Docker Compose yordamida Zammad helpdesk tizimini joriy etish; administrator, operator va mijoz uchun tiket jarayonini ta'minlash; ma'lumotlarni zaxiralash va tiklashni avtomatlashtirish va hujjatlashtirish.
 
-The Zammad software is and will stay open source. It is licensed under the GNU AGPLv3.
-The source code is [available on GitHub](https://github.com/zammad/zammad) and owned by
-the [Zammad Foundation](https://zammad-foundation.org/), which is independent of commercial
-providers such as Zammad GmbH.
+## Talablar
 
-## The Company - Zammad GmbH
+- Docker Desktop / Engine va **Docker Compose >= 2.23.1** (`docker compose version`)
+- Windows 11 (Git Bash) yoki Linux; >= 8 GB RAM, >= 10 GB disk
+- Bo'sh port 8080
 
-The development of Zammad is carried out by the [amazing team of people](https://zammad.com/en/company)
-at [Zammad GmbH](https://zammad.com/) in collaboration with the community.
-We love to create open source software for you. If you want to ensure the Zammad software
-has a bright and sustainable future, consider becoming a Zammad customer!
+## Tez boshlash
 
-> Are you tired of complex setup, configuration, backup and update tasks? Let us handle this stuff for you! 🚀
->
-> The easiest and often most cost-effective way to operate Zammad is [our cloud service](https://zammad.com/en/pricing).
-> Give it a try with a [free trial instance](https://zammad.com/en/getting-started)!
-
-## Getting Started - Documentation
-
-[Learn more on Zammad’s documentation](https://docs.zammad.org/en/latest/install/docker-compose.html).
-
-It also describes how to [use scenarios or customize the stack locally for special use cases](https://docs.zammad.org/en/latest/install/docker-compose/docker-compose-scenarios.html).
-
-## Requirements
-
-- **Docker Compose 2.23.1 or newer.** The stack inlines the PostgreSQL initialization
-  script with `configs.content`, which was
-  [introduced in Compose 2.23.1](https://docs.docker.com/reference/compose-file/configs/).
-  Distribution packages often lag behind, and older versions fail with a parse error
-  rather than degrading gracefully.
-- **Docker Swarm is not supported.** `docker stack deploy` does not support the
-  `depends_on` conditions that the services rely on for start-up ordering, and ignores
-  `depends_on` altogether. If you are looking for an orchestrated deployment, use the
-  [Zammad Helm chart](https://github.com/zammad/zammad-helm) on Kubernetes.
-
-## Upgrading
-
-> **Upcoming change with Zammad 7.5:** the datastores will move to an internal network without
-> internet access, and nginx will no longer reach them. Overrides that publish datastore ports,
-> containers you added that use the datastores, and a `VERSION` pinned to an image older than
-> Zammad 7.2.4 will need an adjustment. See
-> [#661](https://github.com/zammad/zammad-docker-compose/issues/661) for details.
-
-For upgrading instructions, see our [Releases](https://github.com/zammad/zammad-docker-compose/releases).
-
-## PostgreSQL privileges
-
-Zammad connects to PostgreSQL with the `zammad` role, which is a plain login role: it owns the `zammad_production` database and nothing else, and holds none of `SUPERUSER`, `CREATEDB`, `CREATEROLE`, `REPLICATION` or `BYPASSRLS`. This matches the role that the packaged Linux installation creates. Administrative access to the server is available through the separate `postgres` superuser, configurable via `POSTGRES_SUPERUSER` and `POSTGRES_SUPERUSER_PASS`.
-
-Nothing has to be configured for this. The role is provisioned while the `postgresql-data` volume is initialised.
-
-### Hardening an existing installation
-
-> Only relevant if your installation predates this change. Installations created since then already run with the unprivileged role and need no action.
-
-Older installations connect with the bootstrap role of the `postgres` image, which is a superuser. That is not a vulnerability - reaching those privileges requires valid database credentials and network access to the database in the first place - so this is optional hardening, not a fix you need to apply. PostgreSQL does not allow the bootstrap role to be demoted, so there is no in-place path; it goes through a backup and restore into a fresh volume:
-
-```sh
-# 1. Create a backup of the running installation.
-docker compose run --rm --env BACKUP_ONCE=true zammad-backup
-
-# 2. Stop the stack. Do not pass --volumes here, it would delete the backup as well.
-docker compose down
-
-# 3. Stage that backup for the restore.
-docker compose run --rm --no-deps zammad-backup sh -c "mkdir /var/tmp/zammad/restore && cp /var/tmp/zammad/*gz /var/tmp/zammad/restore/"
-
-# 4. Discard the database volume, so that it gets initialised with the new role layout.
-#    It is named after your compose project, by default the name of this directory.
-docker volume ls --filter name=postgresql-data
-docker volume rm <volume from the list above>
-
-# 5. Start the stack again. The staged backup is restored into the new database
-#    before Zammad starts up.
-docker compose up --detach
+```bash
+cd helpdesk-system
+cp .env.dist .env                 # sirlarni o'zgartiring; .env git'ga kirmaydi
+docker compose -p helpdesk up -d
+docker compose -p helpdesk ps
+# brauzerda: http://localhost:8080  (birinchi kirishda administrator hisobini yaratasiz)
 ```
 
-## Running without Elasticsearch
+Zaxira va tiklash:
 
-Elasticsearch is an optional, but strongly recommended dependency for Zammad. More details can be found in the [documentation](https://docs.zammad.org/en/latest/prerequisites/software.html#elasticsearch-optional). There are however certain scenarios when running without Elasticsearch may be desired, e.g. for very small teams, for teams with limited budget or as a temporary solution for an unplanned Elasticsearch downtime or planned cluster upgrade.
+```bash
+bash scripts/backup.sh                                   # backups/<vaqt>/ (db.dump, storage.tar.gz, SHA256SUMS, manifest)
+bash scripts/restore.sh backups/<vaqt> --dry-run         # tekshiruv + reja
+bash scripts/restore.sh backups/<vaqt> --yes             # DESTRUKTIV; avval test muhitda sinang
+```
 
-Elasticsearch is enabled by default in the example `docker-compose.yml` file. It is also by default required to run the "zammad-init" command. Disabling Elasticsearch is possible by setting a special environment variable: `ELASTICSEARCH_ENABLED=false` and loading
-the scenario [disable-elasticsearch-service.yml](scenarios/disable-elasticsearch-service.yml).
+> `docker compose down -v` volume'larni (barcha ma'lumotlarni) o'chiradi — ishlatmang.
+
+## Tuzilma
+
+```
+helpdesk-system/
+├── docker-compose.yml      # Zammad steki (rasmiy)
+├── .env.dist / .env        # sozlamalar / sirlar (.env git'da yo'q)
+├── scenarios/              # ixtiyoriy compose qo'shimchalari
+├── scripts/
+│   ├── backup.sh           # zaxira (pg_dump + storage + sha256 + manifest + retention)
+│   ├── restore.sh          # tiklash (--dry-run, --yes)
+│   └── lib/common.sh       # umumiy funksiyalar
+├── backups/                # zaxiralar (git'da yo'q)
+└── docs/
+    ├── architecture.md     # arxitektura va Mermaid diagramma
+    ├── installation.md     # o'rnatish
+    ├── security.md         # xavfsizlik
+    ├── backup-restore.md   # zaxira/tiklash, test muhiti
+    ├── user-guide.md       # administrator / operator / mijoz
+    ├── testing.md          # 12 ta test (natijalar: KUTILMOQDA)
+    ├── project-report.md   # hisobot skeleti
+    └── demo-scenario.md    # himoya stsenariyi
+```
+
+## Hujjatlar
+
+[Arxitektura](docs/architecture.md) · [O'rnatish](docs/installation.md) · [Xavfsizlik](docs/security.md) · [Zaxira/tiklash](docs/backup-restore.md) · [Qo'llanma](docs/user-guide.md) · [Testlar](docs/testing.md) · [Hisobot](docs/project-report.md) · [Demo](docs/demo-scenario.md)
+
+## Litsenziya
+
+Zammad — AGPLv3 (`LICENSE`).
