@@ -1,0 +1,33 @@
+---
+# Namuna: cp config/docker-compose.override.example.yml docker-compose.override.yml
+# (docker-compose.override.yml git'ga kirmaydi, Compose uni avtomatik oladi.)
+x-local-overrides: helpdesk local overrides
+
+services:
+  # Faqat nginx hostga ochiladi; PG/Redis/ES/memcached portlari e'lon qilinmaydi.
+  zammad-nginx:
+    ports: !override
+      - "${NGINX_BIND:-127.0.0.1}:${NGINX_EXPOSE_PORT:-8080}:${NGINX_PORT:-8080}"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "-o", "/dev/null", "http://127.0.0.1:${NGINX_PORT:-8080}/"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+
+  # Rasmiy faylda ES healthcheck yo'q - qo'shamiz.
+  zammad-elasticsearch:
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9200/_cluster/health | grep -Eq '\"status\":\"(green|yellow)\"'"]
+      interval: 15s
+      timeout: 10s
+      start_period: 60s
+      retries: 10
+
+  zammad-websocket:
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6042'"]
+      interval: 30s
+      timeout: 5s
+      start_period: 90s
+      retries: 3
