@@ -4,3 +4,7 @@ docker-compose.override.yml
 !/local/README.md
 
 /.vscode
+
+# Zaxira nusxalari (DB dump + fayllar) hech qachon repozitoriyga tushmasligi kerak
+/backups/*
+!/backups/.gitkeep
