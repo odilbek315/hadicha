@@ -112,11 +112,13 @@ Eslatma: zaxira olingandan keyin jonli tizimga yozilgan ma'lumotlar tiklangan nu
 
 Natijalar: `docs/testing.md` 11–12-qatorlar.
 
+**Haqiqiy natija (2026-12-22, haqiqiy demo ma'lumot, zaxira `20261222T184240Z`, 4-bo'lim ketma-ketligi aynan bajarildi):** qator soni jonli = tiklangan (users 9, tickets 12, ticket_articles 15, groups 4, roles 3, slas 3, triggers 6, overviews 16, store_files 2); 3 ta biriktirma sha256 bo'yicha bir xil; admin login (`.env` dagi o'sha parol) 200, noto'g'ri parol 401; overview'lar bir xil (New 6 / Open 2 / Pending 1); qidiruv (`printer`, `VPN`, `invoice`) bir xil tiketlarni qaytardi; tiklash ~1 min 54 s; test stek `down -v` bilan tozalandi (faqat o'z 5 volume'i).
+
 
 ## 6. Cheklovlar va farazlar
 
 - Zaxira va tiklash **bir xil Zammad versiyasida** bo'lishi kerak (`manifest.txt` da image ko'rsatilgan; farq bo'lsa skript ogohlantiradi).
 - Test/yangi stekda `.env` dagi `POSTGRES_DB`, `POSTGRES_USER` va parollar asosiy stek bilan bir xil bo'lsin (dump `--no-owner`, DB/rol nomlari skriptda `.env` dan olinadi).
-- Zammad standartda fayllarni **bazada** saqlaydi (`storage_provider = DB`), shuning uchun biriktirmalar `db.dump` ichida; `storage.tar.gz` faqat fayl-rejimi (`File`) yoki boshqa fayllar uchun kerak. Tiklash vaqtida jonli bazada biriktirma bo'lmagani uchun biriktirmaning DB orqali tiklanishi **sinalmagan** (fayl yo'li alohida `canary` fayl bilan sinalgan).
+- Zammad standartda fayllarni **bazada** saqlaydi (`storage_provider = DB`), shuning uchun biriktirmalar `db.dump` ichida; `storage.tar.gz` faqat fayl-rejimi (`File`) yoki boshqa fayllar uchun kerak. Biriktirmaning DB orqali tiklanishi **sinalgan** (2026-12-22, 12 tiket, tiket 3/5/8 ilovalari): jonli va tiklangan stekdan API orqali yuklangan fayllarning sha256 qiymatlari mos. Fayl yo'li (`File` rejimi) alohida `canary` fayl bilan sinalgan.
 - Sinalgan muhit: Windows 11 + Git Bash + Docker Desktop, Zammad 7.3.1-0060, PostgreSQL 17.12. Git Bash yo'l o'zgartirishi `MSYS_NO_PATHCONV=1` (`lib/common.sh`) bilan hal qilingan; `tar` oqimi `docker compose run -T` orqali toza (stderr alohida) chiqdi; `DROP DATABASE ... WITH (FORCE)` va `pg_restore --no-owner --role` egalik muammosiz ishladi; `searchindex:rebuild` interaktivsiz ishladi.
 - Compose `.env` ichidagi qiymatda bitta tirnoq (`'`) bo'lsa (masalan `AUTOWIZARD_JSON='...bo'yicha...'`) butun `docker compose` buyruqlari "unexpected character" xatosi bilan yiqiladi - qiymatda `'` ishlatmang.
