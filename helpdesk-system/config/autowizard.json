@@ -1,0 +1,37 @@
+{
+  "Token": "__ZAMMAD_AUTOWIZARD_TOKEN__",
+  "TextModuleLocale": {
+    "Locale": "en-us"
+  },
+  "Users": [
+    {
+      "login": "__ZAMMAD_ADMIN_EMAIL__",
+      "firstname": "__ZAMMAD_ADMIN_FIRSTNAME__",
+      "lastname": "__ZAMMAD_ADMIN_LASTNAME__",
+      "email": "__ZAMMAD_ADMIN_EMAIL__",
+      "organization": "__ZAMMAD_ORG_NAME__",
+      "password": "__ZAMMAD_ADMIN_PASSWORD__"
+    }
+  ],
+  "Organizations": [
+    {
+      "name": "__ZAMMAD_ORG_NAME__"
+    }
+  ],
+  "Groups": [
+    { "name": "Technical Support", "active": true, "follow_up_possible": "yes", "note": "Texnik muammolar va nosozliklar" },
+    { "name": "Sales Support",     "active": true, "follow_up_possible": "yes", "note": "Savdo va narx bo'yicha murojaatlar" },
+    { "name": "General Support",   "active": true, "follow_up_possible": "yes", "note": "Umumiy savollar" }
+  ],
+  "Settings": [
+    { "name": "product_name", "value": "__ZAMMAD_PRODUCT_NAME__" },
+    { "name": "organization", "value": "__ZAMMAD_ORG_NAME__" },
+    { "name": "http_type", "value": "__ZAMMAD_HTTP_TYPE__" },
+    { "name": "fqdn", "value": "__ZAMMAD_FQDN__" },
+    { "name": "password_min_size", "value": "__ZAMMAD_PW_MIN_SIZE__" },
+    { "name": "password_min_2_lower_2_upper_characters", "value": "__ZAMMAD_PW_2LOWER_2UPPER__" },
+    { "name": "password_need_digit", "value": "__ZAMMAD_PW_NEED_DIGIT__" },
+    { "name": "password_need_special_character", "value": "__ZAMMAD_PW_NEED_SPECIAL__" },
+    { "name": "password_max_login_failed", "value": "__ZAMMAD_PW_MAX_LOGIN_FAILED__" }
+  ]
+}
