@@ -65,25 +65,42 @@ Skript bosqichlari:
 
 Rasmiy usul (muqobil): zaxira fayllarini `zammad-backup` volume ichidagi `/var/tmp/zammad/restore/` ga qo'yib, stekni ishga tushirish — `zammad-backup` servisi `restore` papkasini aniqlab tiklaydi. `latest_zammad_*.gz` havolalarini ishlatmang.
 
-## 4. Test muhiti (`helpdesk-restore-test`)
+## 4. Test muhiti (`helpdesk-restore-test`) - sinalgan ketma-ketlik
 
-Destruktiv tiklashni jonli tizimda emas, alohida nusxada sinang. Boshqa Compose loyiha nomi yangi, bo'sh volume'lar va alohida konteynerlar beradi (volume nomlari `helpdesk-restore-test_...` bo'ladi), shuning uchun asosiy tizimga ta'sir qilmaydi.
+Destruktiv tiklashni jonli tizimda emas, alohida nusxada sinang. Boshqa Compose loyiha nomi yangi, bo'sh volume'lar (`helpdesk-restore-test_...`) va alohida konteynerlar beradi; asosiy tizimga ta'sir qilmaydi. Quyidagi ketma-ketlik 2026-12-22 da haqiqatan bajarilgan (toza muhitga ~2.5 daqiqa).
+
+Test uchun **alohida env fayl** ishlating (asosiy `.env` ga tegmang; unda `AUTOWIZARD_JSON` bo'lsa, test stekda wizard qayta ishga tushmasligi uchun uni test faylga kiritmang). `HELPDESK_ENV_FILE` ni ham skriptlar, ham `docker compose` (`COMPOSE_ENV_FILES` orqali) o'qiydi.
 
 ```bash
 cd helpdesk-system
-# 1. Asosiy tizimdan zaxira oling
+# 0. Xotirani tekshiring: test stek ~2 GB yeydi (ES uchun 512m heap).
+# 1. Asosiy tizimdan zaxira (faqat o'qiydi)
 bash scripts/backup.sh
-# 2. Test stekni boshqa nom va boshqa port bilan ko'taring (yangi volume'lar)
-export COMPOSE_PROJECT_NAME=helpdesk-restore-test
-export NGINX_EXPOSE_PORT=8081
-docker compose up -d            # zammad-init bazani yaratguncha kuting
-# 3. Test stekka tiklang
-bash scripts/restore.sh backups/<vaqt> --yes --no-pre-backup
-# 4. http://localhost:8081 da tekshiring, so'ng (faqat TEST loyiha uchun!) tozalash:
-docker compose -p helpdesk-restore-test down -v   # faqat test loyihada, asosiy 'helpdesk' da EMAS
+# 2. Test env: asosiy .env nusxasi, 4 ta qiymat almashtirilgan (parollar bir xil qoladi!)
+sed -E 's/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=helpdesk-restore-test/;
+        s/^NGINX_EXPOSE_PORT=.*/NGINX_EXPOSE_PORT=8081/;
+        s/^ELASTICSEARCH_JAVA_OPTS=.*/ELASTICSEARCH_JAVA_OPTS=-Xms512m -Xmx512m/;
+        /^AUTOWIZARD_JSON=/d' .env > /tmp/restore-test.env     # ichida sirlar bor - ishlatgach o'chiring
+export HELPDESK_ENV_FILE=/tmp/restore-test.env
+# 3. Tiklash (postgres va boshqa servislarni o'zi yaratadi; oldindan `up` shart emas)
+bash scripts/restore.sh "backups/$(cat backups/LATEST)" --yes --no-pre-backup
+# 4. Tekshirish (5-bo'lim), http://localhost:8081
+# 5. Tozalash - FAQAT test loyiha. Oldin nomni tekshiring:
+docker volume ls | grep helpdesk-restore-test      # 5 ta volume bo'lishi kerak
+docker compose -p helpdesk-restore-test down -v    # asosiy 'helpdesk' loyihada -v HECH QACHON
+unset HELPDESK_ENV_FILE; rm -f /tmp/restore-test.env
 ```
 
-Eslatma: `COMPOSE_PROJECT_NAME` shell o'zgaruvchisi `.env` qiymatidan ustun. Test tugagach `unset COMPOSE_PROJECT_NAME NGINX_EXPOSE_PORT`, aks holda keyingi buyruqlar test loyihaga tegadi. `down -v` ni faqat nomi `helpdesk-restore-test` ekaniga ishonch hosil qilgandan keyin bajaring.
+Soni solishtirish (jonli va test stek uchun bir xil):
+
+```bash
+for p in helpdesk helpdesk-restore-test; do
+  docker exec $p-zammad-postgresql-1 sh -c 'PGPASSWORD=$ZAMMAD_DB_PASS psql -h 127.0.0.1 -U $ZAMMAD_DB_USER -d $ZAMMAD_DB -Atc \
+   "select (select count(*) from users),(select count(*) from tickets),(select count(*) from groups),(select count(*) from store_files)"'
+done
+```
+
+Eslatma: zaxira olingandan keyin jonli tizimga yozilgan ma'lumotlar tiklangan nusxada bo'lmaydi - solishtirishdan oldin yangi zaxira oling.
 
 ## 5. Tiklashni tekshirish (checklist)
 
@@ -93,10 +110,13 @@ Eslatma: `COMPOSE_PROJECT_NAME` shell o'zgaruvchisi `.env` qiymatidan ustun. Tes
 - [ ] Qidiruv natija qaytaradi (indeks qayta qurildi).
 - [ ] Foydalanuvchilar (operator, mijoz) saqlangan.
 
-Natijalarni `docs/testing.md` ning 11–12-qatorlariga dalil bilan yozing.
+Natijalar: `docs/testing.md` 11–12-qatorlar.
+
 
 ## 6. Cheklovlar va farazlar
 
 - Zaxira va tiklash **bir xil Zammad versiyasida** bo'lishi kerak (`manifest.txt` da image ko'rsatilgan; farq bo'lsa skript ogohlantiradi).
-- Test/yangi stekda `.env` dagi `POSTGRES_DB` va `POSTGRES_USER` nomlari asosiy stek bilan bir xil bo'lsin (dump `--no-owner`, lekin DB/rol nomlari skriptda `.env` dan olinadi).
-- Skriptlar jonli stekda hali sinalmagan bo'lishi mumkin — natijani `docs/testing.md` da qayd eting.
+- Test/yangi stekda `.env` dagi `POSTGRES_DB`, `POSTGRES_USER` va parollar asosiy stek bilan bir xil bo'lsin (dump `--no-owner`, DB/rol nomlari skriptda `.env` dan olinadi).
+- Zammad standartda fayllarni **bazada** saqlaydi (`storage_provider = DB`), shuning uchun biriktirmalar `db.dump` ichida; `storage.tar.gz` faqat fayl-rejimi (`File`) yoki boshqa fayllar uchun kerak. Tiklash vaqtida jonli bazada biriktirma bo'lmagani uchun biriktirmaning DB orqali tiklanishi **sinalmagan** (fayl yo'li alohida `canary` fayl bilan sinalgan).
+- Sinalgan muhit: Windows 11 + Git Bash + Docker Desktop, Zammad 7.3.1-0060, PostgreSQL 17.12. Git Bash yo'l o'zgartirishi `MSYS_NO_PATHCONV=1` (`lib/common.sh`) bilan hal qilingan; `tar` oqimi `docker compose run -T` orqali toza (stderr alohida) chiqdi; `DROP DATABASE ... WITH (FORCE)` va `pg_restore --no-owner --role` egalik muammosiz ishladi; `searchindex:rebuild` interaktivsiz ishladi.
+- Compose `.env` ichidagi qiymatda bitta tirnoq (`'`) bo'lsa (masalan `AUTOWIZARD_JSON='...bo'yicha...'`) butun `docker compose` buyruqlari "unexpected character" xatosi bilan yiqiladi - qiymatda `'` ishlatmang.

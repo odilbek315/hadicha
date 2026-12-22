@@ -22,8 +22,8 @@ env_get() {
     printf '%s' "${!key}"
     return 0
   fi
-  if [ -f "$HS_PROJECT_DIR/.env" ]; then
-    val=$(tr -d '\r' < "$HS_PROJECT_DIR/.env" \
+  if [ -f "${HELPDESK_ENV_FILE:-$HS_PROJECT_DIR/.env}" ]; then
+    val=$(tr -d '\r' < "${HELPDESK_ENV_FILE:-$HS_PROJECT_DIR/.env}" \
       | grep -E "^[[:space:]]*${key}=" | tail -n1 \
       | sed -E "s/^[[:space:]]*${key}=//; s/[[:space:]]+#.*\$//; s/^\"(.*)\"\$/\1/; s/^'(.*)'\$/\1/") || true
   fi
@@ -35,6 +35,13 @@ env_get() {
 hs_init() {
   command -v docker >/dev/null 2>&1 || die "docker topilmadi (PATH)."
   docker compose version >/dev/null 2>&1 || die "'docker compose' (v2) topilmadi."
+  # HELPDESK_ENV_FILE=/yo'l/test.env  -> docker compose ham, skript ham shu faylni ishlatadi
+  # (test muhiti uchun alohida .env; asosiy .env ga tegilmaydi).
+  if [ -n "${HELPDESK_ENV_FILE:-}" ]; then
+    [ -f "$HELPDESK_ENV_FILE" ] || die "HELPDESK_ENV_FILE topilmadi: $HELPDESK_ENV_FILE"
+    if command -v cygpath >/dev/null 2>&1; then COMPOSE_ENV_FILES="$(cygpath -m "$HELPDESK_ENV_FILE")"; else COMPOSE_ENV_FILES="$HELPDESK_ENV_FILE"; fi
+    export COMPOSE_ENV_FILES
+  fi
   HS_PROJECT="$(env_get COMPOSE_PROJECT_NAME helpdesk)"
   cd "$HS_PROJECT_DIR" || die "katalogga o'tib bo'lmadi: $HS_PROJECT_DIR"
 }
