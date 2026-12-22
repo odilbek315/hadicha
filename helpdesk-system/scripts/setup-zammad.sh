@@ -18,7 +18,7 @@
 # API reference (official docs; every endpoint is also cited next to its use):
 #   https://docs.zammad.org/en/latest/api/intro.html
 #
-# STATUS: written from the official docs, NOT yet executed against a live Zammad.
+# STATUS: executed against a live Zammad 7.3.1 (2026-12-22): Failed 0, idempotent on re-run.
 # =============================================================================
 set -uo pipefail
 
@@ -206,7 +206,9 @@ upsert organizations "$ORG_NAME" "$(jq -n --arg n "$ORG_NAME" '{name:$n, active:
 # ---------------------------------------------------------------- 4. users
 # https://docs.zammad.org/en/latest/api/user.html  (POST/PUT /api/v1/users; group_ids = {"<group id>": ["full"]})
 section "Demo users (agents + customer)"
+DEMO_PW_GENERATED=0
 if [ -z "${ZAMMAD_DEMO_PASSWORD:-}" ]; then
+  DEMO_PW_GENERATED=1
   ZAMMAD_DEMO_PASSWORD=$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom 2>/dev/null | head -c 14 || true)
   ZAMMAD_DEMO_PASSWORD="${ZAMMAD_DEMO_PASSWORD}-Aa1"
 fi
@@ -368,7 +370,7 @@ ensure_trigger "[Helpdesk] Ticket assigned - notify agent" \
   "Created by setup-zammad.sh: notifies the new owner (agent) when a ticket is assigned."
 if [ -n "$ST_CLOSED" ]; then
   ensure_trigger "[Helpdesk] Ticket closed - notify customer" \
-    "$(jq -nc --argjson s "$ST_CLOSED" '{"ticket.state_id":{"operator":"has changed to","value":[$s]}}')" \
+    "$(jq -nc --argjson s "$ST_CLOSED" '{"ticket.action":{"operator":"is","value":"update"},"ticket.state_id":{"operator":"is","value":[$s]},"ticket.close_at":{"operator":"has changed"}}')" \
     ticket_customer \
     "Murojaatingiz yopildi ($HOOK) #{ticket.title}" \
     "<div>Hurmatli #{ticket.customer.firstname} #{ticket.customer.lastname},</div><br/><div><b>$HOOK</b> raqamli murojaatingiz yopildi. Rahmat! Agar muammo qayta yuzaga kelsa, shu xatga javob yozing.</div><br/><div>#{config.product_name}</div>" \
@@ -459,7 +461,7 @@ echo " Already present  : ${#EXISTS[@]} (updated to match this script)"
 echo " Failed           : ${#FAILED[@]}"; for i in "${FAILED[@]+"${FAILED[@]}"}"; do echo "   ! $i"; done
 if [ "${#NOTES[@]}" -gt 0 ]; then echo " Notes:"; for i in "${NOTES[@]}"; do echo "   * $i"; done; fi
 if [ "${#NEW_CREDS[@]}" -gt 0 ]; then
-  echo " Demo accounts created now (password shown only this once): $ZAMMAD_DEMO_PASSWORD"
+  if [ "$DEMO_PW_GENERATED" = 1 ]; then echo " Demo accounts created now (generated password, shown only this once): $ZAMMAD_DEMO_PASSWORD"; else echo " Demo accounts created now (password = ZAMMAD_DEMO_PASSWORD from .env/environment):"; fi
   for i in "${NEW_CREDS[@]}"; do echo "   - $i"; done
 fi
 [ "$NEED_RESTART" = 1 ] && echo " ACTION REQUIRED: restart Zammad (rails server + scheduler) so the new 'category' field becomes active."

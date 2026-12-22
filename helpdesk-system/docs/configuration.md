@@ -1,9 +1,6 @@
 # Zammad konfiguratsiyasi (Helpdesk loyihasi)
 
-> **Holat:** bu hujjat va skriptlar rasmiy Zammad hujjatlariga asoslanib yozilgan, lekin
-> hali **jonli Zammad ustida sinab ko'rilmagan** (faqat sintaksis, `shellcheck`, `jq` va soxta
-> (mock) server bilan tekshirilgan). "Jonli tekshiruv kerak" deb belgilangan joylarni
-> stek ishga tushgach, albatta tekshiring.
+> **Holat (2026-12-22):** hujjat va skriptlar **jonli Zammad 7.3.1** ustida sinab ko'rildi (wizard, `setup-zammad.sh`: `Failed 0`, qayta ishga tushirish idempotent). Jonli tekshiruv natijalari: `docs/testing.md`. Quyida topilgan tuzatmalar belgilangan: **[tuzatma]**.
 
 ## 1. Fayllar
 
@@ -36,13 +33,16 @@ docker compose up -d                            # (bu qadamni INFRA bajaradi)
 
 Talablar: `bash`, `curl`, `jq`. `.env` git'da **ignor qilingan** (`.gitignore`), shuning uchun parol repozitoriyga tushmaydi.
 
-**Autowizard haqida:** Zammad autowizard o'zi muhit o'zgaruvchilarini almashtirmaydi, shuning uchun
-`render-autowizard.sh` ishlatiladi. `docker-compose.yml` `AUTOWIZARD_JSON` va `AUTOWIZARD_RELATIVE_PATH`
-o'zgaruvchilarini konteynerga uzatadi (manba: <https://docs.zammad.org/en/latest/appendix/environment-variables.html>;
-format namunasi: <https://github.com/zammad/zammad/blob/stable/contrib/auto_wizard_example.json>).
-`.env` ichida bir qatorli `AUTOWIZARD_JSON='...'` ishlatiladi, shuning uchun parolda `'` belgisi bo'lmasligi kerak.
-Autowizard faqat **toza (hali sozlanmagan)** tizimda ishlaydi; admin allaqachon yaratilgan bo'lsa, xato beradi
-va `setup-zammad.sh` ni ishlatish kifoya.
+**Autowizard haqida [tuzatma]:** Zammad autowizard muhit o'zgaruvchilarini o'zi almashtirmaydi, shuning uchun `render-autowizard.sh` ishlatiladi.
+Rasmiy imijda (`bin/docker-entrypoint`, `zammad-init`) `AUTOWIZARD_JSON` **base64** bo'lishi shart (`base64 -d`), xom JSON emas;
+`render-autowizard.sh --write-env` buni to'g'ri yozadi (`.env` ga base64 qator + `AUTOWIZARD_RELATIVE_PATH=storage/auto_wizard.json`;
+`storage/` - `zammad-init` va `railsserver` o'rtasida ulashiladigan yagona papka). Muhim cheklovlar:
+- `zammad-init` faylni faqat **birinchi o'rnatishda** (bo'sh baza) yozadi. Stek allaqachon ishga tushgan, lekin wizard bajarilmagan bo'lsa:
+  `./scripts/render-autowizard.sh | docker compose exec -T zammad-railsserver sh -c 'cat > storage/auto_wizard.json'`, so'ng
+  `curl http://127.0.0.1:8080/api/v1/getting_started/auto_wizard` (yoki brauzerda `/#getting_started/auto_wizard`) -> `{"auto_wizard":true,"auto_wizard_success":true}`. Shundan keyin tizim sozlangan (`setup_done`) va admin kira oladi.
+- Git Bash (Windows) da `jq.exe` `/c/...` yo'llarini ochmaydi - skript `cygpath -m` ishlatadi; `jq` PATH da bo'lishi kerak.
+- Autowizard JSON shabloni (`config/autowizard.json`) jonli sinovdan o'tdi: admin, tashkilot, 3 guruh va parol siyosati sozlamalari qo'llandi.
+Format namunasi: <https://github.com/zammad/zammad/blob/stable/contrib/auto_wizard_example.json>.
 
 Autentifikatsiya: `setup-zammad.sh` yoki `ZAMMAD_API_TOKEN` (Profil → Token Access), yoki
 `ZAMMAD_ADMIN_EMAIL` + `ZAMMAD_ADMIN_PASSWORD` (HTTP Basic; admin sozlamalarida *API Password Access* yoqilgan bo'lishi kerak) bilan ishlaydi.
@@ -105,7 +105,7 @@ Hujjat holatlarni API orqali yaratish/o'zgartirishni **tavsiya etmaydi**
 Ticket'ga maxsus tanlov maydoni: Technical / Sales / Billing / General
 (`POST /api/v1/object_manager_attributes` va `POST /api/v1/object_manager_attributes_execute_migrations`,
 <https://docs.zammad.org/en/latest/api/object.html>).
-**Muhim:** migratsiyadan keyin Zammad'ni qayta ishga tushirish shart (`docker compose restart zammad-railsserver zammad-scheduler`);
+**Muhim [tuzatma]:** migratsiyadan keyin Zammad'ni qayta ishga tushirish shart (`docker compose restart zammad-railsserver zammad-scheduler zammad-websocket`); migratsiya paytida va undan keyin bir necha soniya API `502` qaytaradi, shuning uchun skriptni qayta ishga tushirish kerak (u idempotent);
 skript Docker'ga tegmaydi, faqat eslatma chiqaradi. O'chirish uchun: `ZAMMAD_SETUP_CATEGORY=no`.
 Variantlarni o'zgartirish: **Admin → System → Objects → Ticket → category**.
 
@@ -140,7 +140,9 @@ Matnlar o'zbek tilida. O'zgartirish: *Admin → Manage → Trigger*. Cheklovlar:
 - Ticket yaratilish paytida darrov agentga tayinlansa, "assigned" trigger ishlamaydi (u faqat *yangilanish*da ishlaydi).
 - Agentlarga "yangi ticket / biriktirilgan ticket" xabarlari Zammad'ning ichki bildirishnomalari (Profil → Notifications) orqali ham boradi.
 - Xatlar faqat **chiquvchi pochta (SMTP)** sozlangandan keyin yetib boradi, qarang: `docs/email-setup.md`.
-- `has changed` / `has changed to` operatorlari trigger shartlarida ishlatilgan: **jonli tekshiruv kerak**.
+- **[tuzatma]** `ticket.state_id` uchun `has changed to` operatori Zammad 7.3.1 da `422 Invalid object selector conditions` beradi. Yopish triggeri shartlari: `ticket.action = update`, `ticket.state_id is [closed]`, `ticket.close_at has changed` (jonli sinovda ishladi). `ticket.owner_id has changed` ham ishlaydi.
+- **[tuzatma] Email yetkazish:** triggerlar ishga tushadi (railsserver logida `Execute trigger (...)`), lekin xat ketmaydi, chunki (1) guruhda email manzil bo'lishi kerak (`Unable to send trigger based notification ... no email address is set for group`), (2) email manzil kanalga (`Email::Account`) bog'langan bo'lishi kerak (`no channel is set for email address`), (3) tizim bildirishnoma kanali `host.example.com` placeholder SMTP'ga qaraydi. Agent javobi (`type: email`) ham `delivery_status: fail` bo'ladi va Zammad tiketni qayta `open` qiladi. Yechim: docs/email-setup.md (haqiqiy SMTP/IMAP kanal).
+- Xuddi shu sababli yangi admin faqat `Users` guruhiga huquqli bo'ladi: boshqa guruhlardagi tiketlarni ko'rish/yaratish uchun `PUT /users/<id>` bilan `group_ids` bering (overview sonlari shunda mos keladi).
 
 ### 3.9 Overview'lar (dashboard ro'yxatlari)
 Prefiks: `Helpdesk:` (faqat Agent roli ko'radi). Rasmiy API hujjatida overview sahifasi **yo'q**;
@@ -207,15 +209,15 @@ jq '[.[] | select(.close_at)
     | if length>0 then (add/length/3600) else null end'     # o'rtacha soat
 ```
 
-(`jq` ifodasi namunaviy ma'lumotda tekshirilgan; qidiruv so'rovi va javob shakli jonli Zammad'da tekshirilishi kerak.)
+(**Jonli tekshirilgan:** `GET /tickets/search?query=state.name:closed&limit=500` massiv qaytaradi; ifoda ishlaydi, natija soatlarda. Eslatma: Zammad yopilgan tiket qayta yopilganda `close_at` ni birinchi yopilish vaqtida qoldiradi.)
 Boshqa yo'l: *Reporting* dan XLSX yuklab, jadvalda `close_at - created_at` ni hisoblash, yoki Zammad'ning tashqi hisobot vositalari
 (<https://docs.zammad.org/en/latest/appendix/reporting-tools-thirdparty.html>, masalan Grafana).
 
-## 5. Ma'lum bo'shliqlar (jonli tekshirish kerak)
+## 5. Jonli tekshiruv natijalari va qolgan bo'shliqlar
 
-1. `/api/v1/overviews` va `/api/v1/settings` — rasmiy API hujjatida yo'q; UI ishlatadigan resurslar.
-2. Trigger operatorlari `has changed`, `has changed to` va `ticket.escalation_at: till (relative)` aniq yozilishi.
-3. Foydalanuvchini `group_ids` bilan yaratish/yangilash (skript yaratgach alohida PUT qiladi).
-4. `category` atributi nomi/migratsiyasi; migratsiyadan keyin qayta ishga tushirish.
-5. Autowizard `Settings` bloki (`fqdn`, `http_type`, parol sozlamalari) va `Token` bilan URL ishlashi.
-6. Hujjatlardagi SLA/Trigger sahifalari asosida yozilgan; Zammad versiyasi o'zgarsa maydonlar farq qilishi mumkin.
+Jonli tasdiqlandi: `/api/v1/overviews` (6 ta `Helpdesk:` overview, `/ticket_overviews` da sonlari to'g'ri), `/api/v1/settings` (`PUT /settings/<id>`, parol siyosati ishlaydi: `weak` parol rad etiladi), `group_ids` bilan foydalanuvchi yaratish, `category` atributi (migratsiya + restart), SLA, report profillari, autowizard.
+Ochiq qolganlari:
+1. Haqiqiy email yetkazish (SMTP/IMAP kanal) - tekshirilmagan, docs/email-setup.md.
+2. Reporting UI va XLSX yuklab olish - UI orqali tekshirilmadi.
+3. Veb-forma (`form_submit`) standart holatda o'chirilgan (`form_ticket_create=false`), tiketlar `Users` guruhiga tushadi.
+4. Zammad versiyasi o'zgarsa maydonlar farq qilishi mumkin (sinalgan: 7.3.1).

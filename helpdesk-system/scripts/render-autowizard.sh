@@ -10,7 +10,7 @@
 #   ./scripts/render-autowizard.sh --write-env  # put AUTOWIZARD_JSON='...' into .env
 #                                               # (replaces an existing AUTOWIZARD_JSON line)
 #
-# docker-compose.yml already forwards AUTOWIZARD_JSON to the Zammad containers, which write it to
+# docker-compose.yml forwards AUTOWIZARD_JSON (must be BASE64, see below) and AUTOWIZARD_RELATIVE_PATH to the containers; zammad-init decodes it (first install only) and writes it to auto_wizard.json (
 # auto_wizard.json (https://docs.zammad.org/en/latest/appendix/environment-variables.html ,
 # variable AUTOWIZARD_JSON). Alternative: AUTOWIZARD_RELATIVE_PATH = path of a mounted file
 # relative to the Zammad root (AutoWizard.file_location in zammad/lib/auto_wizard.rb).
@@ -58,6 +58,10 @@ case "$ZAMMAD_ADMIN_PASSWORD$ZAMMAD_ADMIN_EMAIL" in
   *\'*) echo "ERROR: values must not contain a single quote (') when written to .env." >&2; exit 2 ;;
 esac
 
+# Native Windows jq.exe cannot open MSYS paths such as /c/...; convert when cygpath exists.
+TEMPLATE_ARG=$TEMPLATE
+command -v cygpath >/dev/null 2>&1 && TEMPLATE_ARG=$(cygpath -m "$TEMPLATE")
+
 rendered=$(jq -c \
   --arg email "$ZAMMAD_ADMIN_EMAIL" \
   --arg pass "$ZAMMAD_ADMIN_PASSWORD" \
@@ -87,15 +91,28 @@ rendered=$(jq -c \
   | (.Settings[] | select(.name == "password_need_digit") | .value) = ($pwdig == "true")
   | (.Settings[] | select(.name == "password_need_special_character") | .value) = ($pwspec == "true")
   | if $token == "" then del(.Token) else . end
-' "$TEMPLATE") || { echo "ERROR: rendering failed (check numeric ZAMMAD_PW_* values)." >&2; exit 1; }
+' "$TEMPLATE_ARG") || { echo "ERROR: rendering failed (check numeric ZAMMAD_PW_* values)." >&2; exit 1; }
 
-if [ "${1:-}" = "--write-env" ]; then
-  tmp=$(mktemp)
-  if [ -f "$ENV_FILE" ]; then grep -v '^AUTOWIZARD_JSON=' "$ENV_FILE" >"$tmp" || true; fi
-  printf "AUTOWIZARD_JSON='%s'\n" "$rendered" >>"$tmp"
-  cat "$tmp" >"$ENV_FILE"; rm -f "$tmp"
-  echo "AUTOWIZARD_JSON written to $ENV_FILE (the file is git-ignored; it now contains the admin password)." >&2
-  echo "Start/recreate the stack, then open: ${ZAMMAD_HTTP_TYPE:-http}://${ZAMMAD_FQDN:-localhost:8080}/#getting_started/auto_wizard${ZAMMAD_AUTOWIZARD_TOKEN:+/$ZAMMAD_AUTOWIZARD_TOKEN}" >&2
-else
-  printf '%s\n' "$rendered"
-fi
+# The official image (bin/docker-entrypoint, zammad-init) does `base64 -d <<< "$AUTOWIZARD_JSON"`,
+# so AUTOWIZARD_JSON must be BASE64 (verified live on Zammad 7.3.1), not raw JSON.
+b64=$(printf '%s' "$rendered" | base64 | tr -d '
+')
+
+case "${1:-}" in
+  --write-env)
+    tmp=$(mktemp)
+    if [ -f "$ENV_FILE" ]; then grep -v -e '^AUTOWIZARD_JSON=' -e '^AUTOWIZARD_RELATIVE_PATH=' "$ENV_FILE" >"$tmp" || true; fi
+    # storage/ is the only directory shared between zammad-init and zammad-railsserver (volume zammad-storage)
+    printf 'AUTOWIZARD_RELATIVE_PATH=storage/auto_wizard.json
+AUTOWIZARD_JSON=%s
+' "$b64" >>"$tmp"
+    cat "$tmp" >"$ENV_FILE"; rm -f "$tmp"
+    echo "AUTOWIZARD_JSON (base64) written to $ENV_FILE (git-ignored; it contains the admin password)." >&2
+    echo "NOTE: zammad-init only saves it on the FIRST install (empty database). On a running, not yet configured system: ./scripts/render-autowizard.sh | docker compose exec -T zammad-railsserver sh -c 'cat > storage/auto_wizard.json'" >&2
+    echo "Then open: ${ZAMMAD_HTTP_TYPE:-http}://${ZAMMAD_FQDN:-localhost:8080}/#getting_started/auto_wizard${ZAMMAD_AUTOWIZARD_TOKEN:+/$ZAMMAD_AUTOWIZARD_TOKEN}" >&2
+    ;;
+  --base64) printf '%s
+' "$b64" ;;
+  *) printf '%s
+' "$rendered" ;;
+esac

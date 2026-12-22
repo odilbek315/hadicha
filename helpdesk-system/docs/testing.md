@@ -1,23 +1,43 @@
-# Test hujjati (qoralama)
+# Test hujjati
 
-> Barcha natijalar hozircha **KUTILMOQDA**. Testlar jonli tizimda bajarilgach, natija (O'tdi / O'tmadi), sana va dalil (skrinshot nomi yoki buyruq chiqishi) qo'lda to'ldiriladi. Oldindan "o'tdi" deb yozilmaydi.
+> 1-10 stsenariylar **jonli tizimda** (Zammad 7.3.1, Docker Compose loyiha `helpdesk`) 2026-12-22 sanasida REST API (`curl`) orqali bajarildi; UI skrinshotlari `screenshots/` papkasida (Playwright/Chromium). 11-12 (backup/restore) alohida bajarilgan va bu yerda o'zgartirilmagan.
+> Parollar hujjatga yozilmagan (`.env` ichida: `ZAMMAD_ADMIN_PASSWORD`, `ZAMMAD_DEMO_PASSWORD`). Quyida `$A` = admin, `$T`/`$S`/`$G` = demo agentlar (`agent.tech|sales|general@example.com`), `$U` = `http://127.0.0.1:8080/api/v1`. Barcha ma'lumotlar demo (haqiqiy shaxsiy ma'lumot yo'q).
 
-Test muhiti: Docker Compose loyiha `helpdesk`, Zammad versiyasi: _____ (to'ldiring), sana: _____, bajaruvchi: _____.
+**Umumiy natija:** 1, 2, 3, 4, 5, 6, 8, 9, 10 - O'TDI; 7 - **QISMAN** (javob maqolasi yaratildi, lekin email yetkazilmadi: SMTP/kanal sozlanmagan). Hisobot/Reporting UI orqali tekshirilmadi (faqat API/overview).
 
-| № | Stsenariy | Qadamlar | Kutilgan natija | Natija | Dalil |
-|---|-----------|----------|-----------------|--------|-------|
-| 1 | Zammad ishga tushishi | `docker compose -p helpdesk up -d`; `ps` | Barcha servislar Up/healthy; `http://localhost:8080` ochiladi | KUTILMOQDA | KUTILMOQDA |
-| 2 | Administrator kirishi | Admin hisobi bilan login | Dashboard ochiladi | KUTILMOQDA | KUTILMOQDA |
-| 3 | Operator yaratish | Manage -> Users -> New (rol Agent, guruh ruxsati) | Operator ro'yxatda; u kira oladi | KUTILMOQDA | KUTILMOQDA |
-| 4 | Mijoz tiket yaratadi | Mijoz sifatida New Ticket | Tiket `new` holatida paydo bo'ladi | KUTILMOQDA | KUTILMOQDA |
-| 5 | Operatorga biriktirish | Tiket -> Owner = operator | Owner o'zgargan, tiket operatorning ro'yxatida | KUTILMOQDA | KUTILMOQDA |
-| 6 | Ustuvorlikni o'zgartirish | Priority -> 3 high | Ustuvorlik saqlandi, tarixda yozuv bor | KUTILMOQDA | KUTILMOQDA |
-| 7 | Operator javobi | Reply yozib yuborish | Javob tiketda ko'rinadi; mijoz ko'ra oladi | KUTILMOQDA | KUTILMOQDA |
-| 8 | Holatni yangilash | State -> open / pending reminder | Holat yangilandi | KUTILMOQDA | KUTILMOQDA |
-| 9 | Tiketni yopish | State -> closed | Tiket yopilgan, faol ro'yxatdan chiqdi | KUTILMOQDA | KUTILMOQDA |
-| 10 | Dashboard statistikasi | Dashboard / Reporting ni ochish | Tiket soni va holatlar mos | KUTILMOQDA | KUTILMOQDA |
+| № | Stsenariy | Natija | Dalil (buyruq -> qisqa chiqish) |
+|---|-----------|--------|-------|
+| 1 | Zammad ishga tushishi | O'TDI | `docker compose ps` -> 9 servis Up (postgresql, redis, memcached, elasticsearch, railsserver, nginx, websocket - healthy; scheduler, backup Up). `GET /api/v1/version` -> `{"version":"7.3.1-2f10c9dc.docker"}`. Wizard avto-sozlash: `GET /api/v1/getting_started/auto_wizard` -> `{"auto_wizard":true,"auto_wizard_success":true}`, shundan keyin `getting_started` -> `Authentication required` (setup_done). |
+| 2 | Administrator kirishi | O'TDI | HTTP Basic: `GET /users/me` -> 200, `{"id":3,"login":"admin@helpdesk.example","role_ids":[2,1]}` (Admin+Agent). Sessiya orqali (`POST /signin` + CSRF + `fingerprint`) ham kirdi; noto'g'ri parol -> 401. UI: `screenshots/02-dashboard-admin.png`. |
+| 3 | Operator yaratish | O'TDI | `POST /users` (roles Agent, `group_ids` 2 va 4) -> `{"id":8,"login":"agent.new@example.com","role_ids":[2],"group_ids":{"2":["full"],"4":["full"]}}`; shu foydalanuvchi bilan `GET /users/me` -> 200 (kira oladi). Skript yaratgan 3 demo agent + mijoz: `screenshots/11-admin-users.png`. |
+| 4 | Mijoz tiket yaratadi | O'TDI | Mijoz (`customer.demo@example.com`) `POST /tickets` (guruh Technical Support, ilova `printer-log.txt`) -> `{"id":3,"number":"36003","group_id":2,"state_id":1,"priority_id":2,"customer_id":7,"created_by_id":7}` (state 1 = new). Ommaviy veb-forma: `POST /form_config` (token) + `POST /form_submit` -> `{"ticket":{"id":2,"number":"36002"}}` (forma `form_ticket_create` sozlamasi yoqilgandan keyin; tiket standart `Users` guruhiga tushadi). |
+| 5 | Operatorga biriktirish | O'TDI | `$T`: `PUT /tickets/3 {"owner_id":4}` -> `owner_id:4`; tarix: `owner -> Tech Agent`. Trigger `[Helpdesk] Ticket assigned - notify agent` ishga tushdi (railsserver logi: `Execute trigger ([Helpdesk] Ticket assigned - notify agent/5) for this object (Ticket:3)`); xat yetkazilmadi (7-qadamga qarang). |
+| 6 | Ustuvorlikni o'zgartirish | O'TDI | `PUT /tickets/3 {"priority_id":3}` -> `priority_id:3`; `GET /ticket_history/3` -> `priority -> 3 high`; SLA High qo'llandi (`first_response_escalation_at` / `escalation_at` yangilandi). |
+| 7 | Operator javobi | **QISMAN** | (a) `POST /ticket_articles` type `email` guruh email manzilisiz -> xato `This group has no email address configured for outgoing communication.` (b) guruhlarga `support@helpdesk.example` biriktirilgach: maqola yaratildi (`id 14`, type `email`, sender Agent, `from "Tech Agent via Helpdesk Support <support@helpdesk.example>"`), lekin `preferences.delivery_status = "fail"`, `delivery_status_message = "No channel defined for email_address id '1'!"`; Zammad tizim izohini qo'shdi (maqola 15: `Unable to send email to 'customer.demo@example.com'...`) va tiketni qayta `open` qildi. (c) Ichki izoh (`note`, internal) muvaffaqiyatli. **Mijozga haqiqiy xat yetkazilmadi** - SMTP/chiquvchi kanal sozlanmagan (bildirishnoma kanali placeholder `host.example.com`, scheduler logi: `Smtp: host.example.com: getaddrinfo ... Name or service not known`). Javob mijoz portalida ko'rinishi mumkin (internal=false), lekin bu tekshirilmadi. Skrinshot: `06-ticket-3-closed.png`. |
+| 8 | Holatni yangilash | O'TDI | `PUT /tickets/3`: `open` -> `state_id:2`; `pending reminder` + `pending_time` -> `state_id:3`; yana `open` -> `2`. Tarixda har bir o'zgarish yozilgan. |
+| 9 | Tiketni yopish | O'TDI | `PUT /tickets/3 {"state":"closed"}` -> `state_id:4`, `close_at` to'ldirildi. Trigger: `Execute trigger ([Helpdesk] Ticket closed - notify customer/11) for this object (Ticket:3)` (railsserver logi) - **trigger ishga tushdi**, lekin xat yuborilmadi: `no channel is set for email address 'support@helpdesk.example'`. Ticket yopilgach "Open Tickets" ro'yxatidan chiqdi. Eslatma: tiket 7-qadamdagi yetkazish xatosi tufayli tizim tomonidan qayta ochilgan edi, qayta yopildi (`close_at` birinchi yopilish vaqti saqlanib qoldi). |
+| 10 | Dashboard statistikasi | O'TDI | Jami 12 tiket (admin hamma 4 guruhga `full` huquqli): holat bo'yicha new 6, open 2, pending 1, closed 3; guruh bo'yicha Users 2 / Technical 4 / Sales 3 / General 3; ustuvorlik 1 low 3 / 2 normal 4 / 3 high 3 / 4 urgent 2 (`GET /tickets` dan jq bilan sanaldi). `GET /ticket_overviews` -> `Helpdesk: New 6`, `Helpdesk: Open 2`, `Helpdesk: Pending 1`, `Helpdesk: Work by agent 8` (new+open), `Helpdesk: Work by group 8`, `SLA breached 0`, standart `Open Tickets 9` (new+open+pending) - qo'lda sanash bilan **mos**. Skrinshotlar: `03`, `04`, `05`. O'rtacha hal qilish vaqti (hujjatlangan jq): `GET /tickets/search?query=state.name:closed&limit=500` | jq -> **0.0247 soat (~1.5 daqiqa)**, 3 ta yopilgan tiket bo'yicha (demo ma'lumot, sun'iy tez). |
 | 11 | Zaxira (backup) | `bash scripts/backup.sh`; `sha256sum -c SHA256SUMS` | `backups/<vaqt>/` yaratildi, checksum OK | O'TDI (2026-12-22, jonli `helpdesk` stek, ~7 s; skript xatosiz ishladi) | `db.dump: OK`, `storage.tar.gz: OK`, `manifest.txt: OK`; `db.dump` 7 826 515 bayt, boshi `PGDMP`; `gzip -t`/`tar -t`/`pg_restore --list` OK; jonli stek tegilmadi (9 konteyner Up). Eslatma: Zammad `storage_provider = DB`, shu sabab `storage.tar.gz` deyarli bo'sh (117 bayt) - biriktirmalar `db.dump` ichida |
 | 12 | Tiklash (restore) | Alohida loyiha `helpdesk-restore-test` (port 8081, yangi volume'lar, `HELPDESK_ENV_FILE`), `restore.sh --yes --no-pre-backup` (docs/backup-restore.md, 4-bo'lim) | Ma'lumotlar va fayllar tiklandi, qidiruv ishlaydi | O'TDI (2026-12-22; 2 marta: toza muhitga ~2.5 min, so'ng mavjud bazaga qayta ~1 min). Cheklov: tiklash vaqtida jonli bazada tiket-biriktirma (store_files) yo'q edi | Soni (jonli = tiklangan): users 2, tickets 1, groups 1, ticket_articles 1, roles 3, store_files 0. `http://127.0.0.1:8081/` -> HTTP 200. ES qayta qurildi (`rake zammad:searchindex:rebuild`, ticket indeksi 1 hujjat, jonli bilan teng); `Ticket.search("example")` -> `["36001"]`. Fayl yo'li sinovi: test stekda `storage/ab/cd/canary.bin` zaxiralandi, o'chirildi, tiklandi - mazmuni va egasi (`zammad:zammad`) saqlandi. Test loyiha `down -v` bilan faqat o'z 5 volume'i o'chirildi; `helpdesk_*` volume'lari butun |
+
+## Demo ma'lumotlar
+12 tiket: 2 ta standart/veb-forma (`Users`), Technical 4 (urgent, high x2, low), Sales 3 (normal, high, low), General 3 (normal, urgent, low); 3 tasida ilova (`printer-log.txt`, `vpn-log.txt`, `contract-note.txt`); `category` maydoni to'ldirilgan.
+
+## Sozlamalarni jonli tekshirish (`scripts/setup-zammad.sh`)
+Qayta ishga tushirish natijasi: `Created 0, Already present 34, Failed 0` (idempotent). Jonli tizimda tekshirildi: 3 guruh (+ `Users`), ustuvorliklar `1 low, 2 normal, 3 high, 4 urgent`, holatlar (new/open/pending reminder/closed/pending close), 3 SLA (480/2880, 120/480, 60/240 daqiqa), 3 trigger (+3 standart o'chirilgan), 6 `Helpdesk:` overview, `category` maydoni (technical/sales/billing/general), parol siyosati (zaif parol `weak` -> `Invalid password, it must be at least 10 characters long!`; sozlamalar `password_min_size=10`, `need_special_character=true`...).
+
+## Topilgan muammolar
+
+| Sana | Tavsif | Yechim |
+|------|--------|--------|
+| 2026-12-22 | `AUTOWIZARD_JSON` rasmiy imijda **base64** talab qilinadi (`base64 -d`), xom JSON emas; shuningdek faqat **birinchi o'rnatishda** (bo'sh baza) saqlanadi, fayl faqat `zammad-init` konteynerida bo'lib qoladi. Xom JSON `.env` da `'` (masalan "bo'yicha") bo'lsa `docker compose` buziladi. | `render-autowizard.sh --write-env` endi base64 yozadi va `AUTOWIZARD_RELATIVE_PATH=storage/auto_wizard.json` ni qo'shadi; ishlab turgan tizim uchun fayl `docker compose exec` orqali `storage/auto_wizard.json` ga yoziladi (docs/configuration.md). |
+| 2026-12-22 | Windows (Git Bash) da `jq.exe` MSYS yo'llarini (`/c/...`) ochmaydi. | `render-autowizard.sh` `cygpath -m` ishlatadi. `jq` ni PATH ga qo'yish kerak. |
+| 2026-12-22 | `setup-zammad.sh`: yopish triggeri `has changed to` operatori bilan `422 Invalid object selector conditions`. | Shart: `ticket.action=update` + `ticket.state_id is closed` + `ticket.close_at has changed` (jonli tekshirildi, ishladi). |
+| 2026-12-22 | `object_manager_attributes_execute_migrations` dan keyin server qayta ishga tushadi, keyingi so'rovlar `502` qaytaradi. | `docker compose restart zammad-railsserver zammad-scheduler zammad-websocket`, so'ng skriptni qayta ishga tushirish. |
+| 2026-12-22 | Skript tashqaridan berilgan `ZAMMAD_DEMO_PASSWORD` ni ham xulosada chiqarardi. | Endi faqat skript o'zi yaratgan parol chiqariladi. |
+| 2026-12-22 | Admin (`Admin`+`Agent`) boshida faqat `Users` guruhiga huquqli; boshqa guruhlarda tiket yarata/ko'ra olmaydi (`Not authorized`, overview sonlari mos kelmaydi). | Test uchun admin 4 guruhga `full` huquq oldi (`PUT /users/3 group_ids`). |
+| 2026-12-22 | Email trigger/maqolalar yetkazilmaydi: guruhda email manzil yo'q, `Email::Notification` kanali `host.example.com`. | **Hal qilinmadi** (SMTP kerak): docs/email-setup.md. Test uchun `support@helpdesk.example` yaratildi va guruhlarga biriktirildi (kanalsiz). |
+| 2026-12-22 | Veb-forma (`form_submit`) tiketlari `Users` guruhiga tushadi; forma standart holatda o'chirilgan (`form_ticket_create=false`). | Test uchun yoqildi (`PUT /settings/120`). Ishlab chiqarishda guruhni triggerlar bilan yo'naltiring. |
 
 ## Qo'shimcha tekshiruvlar (ixtiyoriy)
 
@@ -26,9 +46,3 @@ Test muhiti: Docker Compose loyiha `helpdesk`, Zammad versiyasi: _____ (to'ldiri
 | `restore.sh --dry-run` zaxirani tekshiradi | KUTILMOQDA | KUTILMOQDA |
 | Buzilgan zaxirada `restore.sh` to'xtaydi (checksum) | KUTILMOQDA | KUTILMOQDA |
 | `--yes`siz `restore.sh` hech narsani o'zgartirmaydi | KUTILMOQDA | KUTILMOQDA |
-
-## Topilgan muammolar
-
-| Sana | Tavsif | Yechim |
-|------|--------|--------|
-| | | |
